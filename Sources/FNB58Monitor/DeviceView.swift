@@ -7,6 +7,59 @@ struct DeviceView: View {
     var body: some View {
         let _ = monitor.tick
         let s = monitor.session
+        if s.source == .usb { usbBody(s) } else { bluetoothBody(s) }
+    }
+
+    /// USB carries readings only, so stored groups, protocols, and restarts aren't shown.
+    private func usbBody(_ s: Session) -> some View {
+        VStack(spacing: 14) {
+            HStack(alignment: .top, spacing: 14) {
+                Card(padding: 14) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("Your tester").fontWeight(.semibold).padding(.bottom, 6)
+                        InfoRow(label: "Model", value: s.usbInfo?.modelName ?? (monitor.isUSB ? "FNB-C2 or FNB58" : Fmt.dash), divider: false)
+                        InfoRow(label: "Firmware", value: s.usbInfo.map { "v\($0.firmwareVersion)" } ?? Fmt.dash)
+                        InfoRow(label: "USB name", value: monitor.connectedUSB?.product ?? Fmt.dash)
+                        InfoRow(label: "USB serial number", value: monitor.connectedUSB?.serial ?? Fmt.dash, mono: true)
+                        InfoRow(label: "USB release", value: monitor.connectedUSB?.release.map { String(format: "%04X", $0) } ?? Fmt.dash, mono: true)
+                        Text("The FNB-C2 uses the FNB58's USB name.")
+                            .font(.system(size: 13)).foregroundStyle(P.ink3).padding(.top, 6)
+                    }
+                }
+                Card(padding: 14) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("During this session").fontWeight(.semibold).padding(.bottom, 6)
+                        InfoRow(label: "Energy", value: Fmt.num(s.energyWh, 4, "Wh"), divider: false)
+                        InfoRow(label: "Charge", value: Fmt.num(s.chargeAh * 1000, 1, "mAh"))
+                        InfoRow(label: "Time measured", value: Fmt.clock(s.activeSeconds))
+                        InfoRow(label: "Peak current", value: Fmt.num(s.ampRange?.high, 3, "A"))
+                        InfoRow(label: "Peak power", value: Fmt.num(s.wattRange?.high, 2, "W"))
+                        Text("Counted by this app. Groups stored on the tester can't be read over USB.")
+                            .font(.system(size: 13)).foregroundStyle(P.ink3).padding(.top, 6)
+                    }
+                }
+            }
+            stepsCard(s)
+        }
+    }
+
+    private func stepsCard(_ s: Session) -> some View {
+        Card(padding: 14) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Voltage steps").fontWeight(.semibold)
+                Text("Each time VBUS settled at a new level, newest first. Peak this session: \(Fmt.num(s.voltRange?.high, 2, "V")).")
+                    .font(.system(size: 13)).foregroundStyle(P.ink3)
+                if s.steps.isEmpty {
+                    Text("None yet. Fast-charge and PD tools show up here.")
+                        .foregroundStyle(P.ink3).padding(.vertical, 12)
+                } else {
+                    StepsTable(steps: s.steps)
+                }
+            }
+        }
+    }
+
+    private func bluetoothBody(_ s: Session) -> some View {
         VStack(spacing: 14) {
             HStack(alignment: .top, spacing: 14) {
                 Card(padding: 14) {
@@ -51,19 +104,7 @@ struct DeviceView: View {
                 }
             }
             HStack(alignment: .top, spacing: 14) {
-                Card(padding: 14) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Voltage steps").fontWeight(.semibold)
-                        Text("Each time VBUS settled at a new level, newest first. Peak this session: \(Fmt.num(s.voltRange?.high, 2, "V")).")
-                            .font(.system(size: 13)).foregroundStyle(P.ink3)
-                        if s.steps.isEmpty {
-                            Text("None yet. Fast-charge and PD tools show up here.")
-                                .foregroundStyle(P.ink3).padding(.vertical, 12)
-                        } else {
-                            StepsTable(steps: s.steps)
-                        }
-                    }
-                }
+                stepsCard(s)
                 .frame(maxWidth: .infinity)
                 Card(padding: 14) {
                     VStack(alignment: .leading, spacing: 6) {

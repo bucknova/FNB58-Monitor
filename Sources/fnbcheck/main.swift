@@ -196,5 +196,58 @@ expect(near(loadSteps.groupDelta?.energyWh ?? 0, 0.43356, 0.0001), "load: tester
 menuSession.resetSession()
 expect(menuSession.steps.isEmpty && menuSession.restarts.isEmpty && menuSession.groupDelta?.energyWh == 0, "reset clears logs and restarts the group comparison")
 
+// USB. These reports are built here from the published format, not captured from a tester.
+expect(USBProtocol.start.last == 0x8E && USBProtocol.stream.last == 0x96 && USBProtocol.keepAlive.last == 0x9E, "usb: command checksums match published values")
+expect(USBProtocol.start.count == 64 && Array(USBProtocol.start[0...2]) == [0xAA, 0x81, 0], "usb: command layout")
+func usbReport(_ readings: [(v: UInt32, a: UInt32)]) -> [UInt8] {
+    var r: [UInt8] = [0xAA, 0x04]
+    for x in readings {
+        for n in [x.v, x.a] { for shift in [0, 8, 16, 24] { r.append(UInt8(n >> UInt32(shift) & 0xFF)) } }
+        r += [0xB0, 0x04, 0x20, 0x03, 0x01, 0xF5, 0x00] // D+ 1.200, D- 0.800, unknown byte, 24.5 C
+    }
+    r.append(0) // padding
+    r.append(USBProtocol.check(r[1...]))
+    return r
+}
+let steady = usbReport(Array(repeating: (2_800_000, 500_000), count: 4))
+if case let .measurements(m) = USBProtocol.decode(steady) {
+    expect(m.count == 4 && near(m[3].volts, 28) && near(m[3].amps, 5) && near(m[3].dPlus, 1.2) && near(m[3].dMinus, 0.8) && near(m[3].celsius, 24.5), "usb: four readings decode")
+} else { expect(false, "usb: report decodes") }
+var damaged = steady
+damaged[20] ^= 1
+expect(USBProtocol.decode(damaged) == .badChecksum, "usb: damage detected")
+expect(USBProtocol.decode(Array(steady.dropLast())) == .malformed && USBProtocol.decode([]) == .malformed, "usb: short reports rejected")
+let usbSession = Session()
+usbSession.begin(.usb)
+for i in 0..<1500 { usbSession.feedUSB(steady, at: Double(i) * 0.04) } // one minute
+expect(near(usbSession.energyWh, 140.0 / 60, 0.01), "usb: 140 W for a minute is \(usbSession.energyWh) Wh")
+expect(near(usbSession.chargeAh, 5.0 / 60, 0.0005), "usb: 5 A for a minute is \(usbSession.chargeAh) Ah")
+expect(usbSession.samples.count == 600, "usb: 10 samples a second (\(usbSession.samples.count))")
+expect(near(usbSession.ohms ?? 0, 5.6, 1e-6) && usbSession.steps.isEmpty, "usb: load resistance, no false steps")
+expect(zip(usbSession.samples, usbSession.samples.dropFirst()).allSatisfy { $0.t < $1.t }, "usb: sample times increase")
+usbSession.feedUSB(usbReport([(2_800_000, 500_000), (2_800_000, 900_000), (2_800_000, 500_000), (2_800_000, 500_000)]), at: 60)
+expect(near(usbSession.ampRange?.high ?? 0, 9), "usb: a 10 ms current peak is kept")
+usbSession.feedUSB(damaged, at: 60.04)
+expect(usbSession.badChecksums == 1, "usb: bad report counted")
+let usbBefore = usbSession.energyWh
+usbSession.linkLost()
+expect(usbSession.volts == nil && usbSession.badChecksums == 1, "usb link lost: live values cleared")
+usbSession.feedUSB(steady, at: 600)
+expect(usbSession.energyWh - usbBefore < 0.002, "usb link lost: gap adds no energy")
+// Real FNB-C2 over USB with nothing connected, serial replaced.
+let c2 = Session()
+c2.begin(.usb)
+for n in try load("\(dir)/capture-c2-usb-idle.txt") { c2.feedUSB(n.bytes, at: n.t) }
+expect(c2.frameCount == 100 && c2.badChecksums == 0 && c2.unknownCount == 0, "c2: all 100 reports decode")
+expect(c2.usbInfo?.modelName == "FNB-C2" && c2.usbInfo?.firmwareVersion == "0.67", "c2: model and firmware")
+expect(near(c2.volts ?? 0, 0.21, 0.01) && near(c2.celsius ?? 0, 33, 0.5) && near(c2.dPlus ?? 0, 1.4, 0.01), "c2: idle readings")
+// Bunched delivery must not change totals.
+let jitter = Session()
+jitter.begin(.usb)
+for i in 0..<1500 { jitter.feedUSB(steady, at: Double(i / 5) * 0.2 + Double(i % 5) * 0.0001) }
+expect(near(jitter.energyWh, 140.0 / 60, 0.02), "usb: bunched reports give the same energy (\(jitter.energyWh))")
+commandSession.begin(.usb)
+expect(commandSession.info == nil && commandSession.groupList.isEmpty, "switching to usb drops Bluetooth-only details")
+
 print(failures == 0 ? "\nAll checks passed" : "\n\(failures) FAILED")
 exit(failures == 0 ? 0 : 1)

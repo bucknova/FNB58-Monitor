@@ -182,7 +182,7 @@ struct DetailHeader: View {
             }
             VStack(alignment: .leading, spacing: 0) {
                 Text(monitor.ui.section.rawValue).font(.system(size: 15, weight: .semibold))
-                if let name = monitor.connected?.name {
+                if let name = monitor.connectedName {
                     Text(name).font(.system(size: 11)).foregroundStyle(.secondary)
                 }
             }
@@ -211,7 +211,8 @@ struct MonitorToolbar: ToolbarContent {
 
     private var statusText: String {
         var parts = [monitor.link.label]
-        if monitor.isConnected, let group = monitor.session.group?.group { parts.append("Group \(group)") }
+        if monitor.link == .streaming { parts[0] += monitor.isUSB ? " over USB" : " over Bluetooth" }
+        if monitor.isConnected, !monitor.isUSB, let group = monitor.session.group?.group { parts.append("Group \(group)") }
         if let rssi = monitor.rssi { parts.append("\(rssi) dBm") }
         return parts.joined(separator: " · ")
     }
@@ -289,25 +290,25 @@ struct LinkBanner: View {
     var body: some View {
         switch monitor.link {
         case .starting where monitor.waitingForPermission:
-            banner("Waiting for Bluetooth access. If macOS is showing a permission prompt, choose Allow.") {
+            banner("Waiting for Bluetooth access. If macOS is showing a permission prompt, choose Allow. To use USB instead, connect the tester's HID port.") {
                 Button("Open settings") {
                     NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth")!)
                 }
                 .buttonStyle(.bordered)
             }
         case .unauthorized:
-            banner("FNB58 Monitor needs Bluetooth access to reach your tester. Turn it on in Privacy and Security, then reopen the app.") {
+            banner("FNB58 Monitor needs Bluetooth access to reach your tester. Turn it on in Privacy and Security, then reopen the app. The FNB-C2 doesn't need it: connect its HID port by USB.") {
                 Button("Open settings") {
                     NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth")!)
                 }
                 .buttonStyle(.bordered)
             }
         case .bluetoothOff:
-            banner("Bluetooth is off. Turn it on to connect to your tester.") { EmptyView() }
+            banner("Bluetooth is off. Turn it on, or connect your tester's HID port by USB.") { EmptyView() }
         case .unsupported:
-            banner("This Mac doesn't support Bluetooth LE, which the tester needs.") { EmptyView() }
+            banner("This Mac doesn't support Bluetooth LE. Connect your tester's HID port by USB instead.") { EmptyView() }
         case .scanning:
-            banner("Looking for your tester. Check that it's powered on, its Bluetooth is enabled, and no other app or phone is connected to it. It only accepts one connection at a time.") { EmptyView() }
+            banner("Looking for your tester. For an FNB-C2, connect its HID port to this Mac with a USB data cable. For an FNB58 over Bluetooth, check that it's powered on, its Bluetooth is enabled, and no other app or phone is connected to it. It only accepts one connection at a time.") { EmptyView() }
         case .noData:
             banner("Your tester is connected but has stopped sending data. Trying to restart the stream.") { EmptyView() }
         default:
