@@ -9,6 +9,7 @@ public enum USBProtocol {
     public static let productID = 0x5558
     public static let reportLength = 64
     public static let measurementType: UInt8 = 0x04
+    public static let infoType: UInt8 = 0x03
     public static let samplesPerReport = 4
     private static let sampleLength = 15
 
@@ -25,8 +26,23 @@ public enum USBProtocol {
         public let celsius: Double
     }
 
+    public struct Info: Equatable, Sendable {
+        public let model: UInt16
+        public let firmwareRaw: UInt16
+        public var firmwareVersion: String { String(format: "%.2f", Double(firmwareRaw) / 100) }
+        /// Nil when the model isn't one seen or documented.
+        public var modelName: String? {
+            switch model {
+            case 0xC2: "FNB-C2"
+            case 58: "FNB58"
+            default: nil
+            }
+        }
+    }
+
     public enum Report: Equatable, Sendable {
         case measurements([Reading])
+        case info(Info)
         case other(type: UInt8)
         case badChecksum
         case malformed
@@ -52,8 +68,9 @@ public enum USBProtocol {
     public static func decode(_ r: [UInt8]) -> Report {
         guard r.count == reportLength, r[0] == 0xAA else { return .malformed }
         guard check(r[1..<(reportLength - 1)]) == r[reportLength - 1] else { return .badChecksum }
-        guard r[1] == measurementType else { return .other(type: r[1]) }
         func u16(_ i: Int) -> UInt16 { UInt16(r[i]) | UInt16(r[i + 1]) << 8 }
+        if r[1] == infoType { return .info(Info(model: u16(6), firmwareRaw: u16(8))) }
+        guard r[1] == measurementType else { return .other(type: r[1]) }
         func u32(_ i: Int) -> UInt32 { UInt32(u16(i)) | UInt32(u16(i + 2)) << 16 }
         return .measurements((0..<samplesPerReport).map { n in
             let o = 2 + n * sampleLength

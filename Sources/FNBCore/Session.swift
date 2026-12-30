@@ -133,6 +133,8 @@ public final class Session {
     private var lastPower: (t: TimeInterval, watts: Double, amps: Double)?
     private var firstVoltageAt: TimeInterval?
     public private(set) var source = Source.bluetooth
+    /// Sent once when a USB stream starts.
+    public private(set) var usbInfo: USBProtocol.Info?
     private var usbBadChecksums = 0
     private var lastReportAt: TimeInterval?
     private var pending: [USBProtocol.Reading] = []
@@ -187,6 +189,10 @@ public final class Session {
             return
         }
         note(Frame(type: bytes[1], payload: Array(bytes[2..<(bytes.count - 1)]), raw: bytes), at: t)
+        if case let .info(value) = report {
+            usbInfo = value
+            return
+        }
         guard case let .measurements(readings) = report else {
             unknownCount += 1
             return
@@ -376,6 +382,7 @@ public final class Session {
         triggerStatus = nil
         lastPower = nil
         lastReportAt = nil
+        usbInfo = nil
         pending.removeAll()
         firstVoltageAt = nil
         settledVolts = nil

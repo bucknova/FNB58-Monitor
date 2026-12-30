@@ -65,12 +65,12 @@ The app has no command for changing tester settings, starting a PD trigger, or r
 
 ## USB
 
-The FNB-C2 has no Bluetooth and connects through its HID port. These details come from [fnirsi-usb-tool](https://github.com/deadbeefcafe/fnirsi-usb-tool), whose author reports testing both models. They haven't been checked on hardware here.
+The FNB-C2 has no Bluetooth and connects through its HID port. These details come from [fnirsi-usb-tool](https://github.com/deadbeefcafe/fnirsi-usb-tool), whose author reports testing both models. Items marked **Observed** were seen here on an FNB-C2 (firmware value 67).
 
 - Both models use vendor `2E3C`, product `5558`, and the product name `FNB-58`.
 - Reports are 64 bytes each way: `AA <type> <61 bytes> <check>`. `check` is a CRC-8 with polynomial 0x39 and initial value 0x42, over bytes 1 to 62.
 - To start, send `81`, then `82` twice, 50 ms apart. Send `83` about once a second to keep data coming. Unused bytes are zero.
-- Type `04` holds four readings of 15 bytes, starting at byte 2. Readings arrive 100 times a second.
+- Type `04` holds four readings of 15 bytes, starting at byte 2. The published rate is 100 readings a second. Observed: about 90.
 
 | Offset | Field |
 |---|---|
@@ -78,5 +78,15 @@ The FNB-C2 has no Bluetooth and connects through its HID port. These details com
 | 4 | amps u32 /100000 |
 | 8 | D+ u16 /1000 |
 | 10 | D- u16 /1000 |
-| 12 | Unknown. May be the temperature's sign, as in Bluetooth packet 0x05 |
+| 12 | Observed as 1 at 33 °C. Probably the temperature's sign, as in Bluetooth packet 0x05 |
 | 13 | °C u16 /10 |
+
+Type `03` is sent once after the stream starts (observed). The model and firmware fields fit the Bluetooth info packet's order. The rest is a guess from that order.
+
+| Byte | Field |
+|---|---|
+| 2 | Unknown u32, observed as 2 |
+| 6 | Model u16, 0x00C2 on the FNB-C2 |
+| 8 | Firmware u16 /100 |
+| 10 | Possibly serial u32 |
+| 14 | Possibly boot count u32 |

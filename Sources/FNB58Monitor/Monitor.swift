@@ -131,10 +131,10 @@ final class Monitor: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     var isUSB: Bool { connectedUSB != nil }
 
     var connectedName: String? {
-        connectedUSB.map(Self.name) ?? connected?.name
+        connectedUSB.map { session.usbInfo?.modelName ?? Self.name($0) } ?? connected?.name
     }
 
-    /// The FNB58 and FNB-C2 report the same USB name and IDs, so the app can't say which one it is.
+    /// The FNB58 and FNB-C2 report the same USB name and IDs. The model is only known once data flows.
     static func name(_ tester: USBTester) -> String {
         "USB tester" + (tester.serial.map { " \($0)" } ?? "")
     }

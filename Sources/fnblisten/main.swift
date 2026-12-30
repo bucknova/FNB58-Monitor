@@ -60,7 +60,9 @@ let keepAlive = Timer(timeInterval: 0.8, repeats: true) { _ in usb.keepAlive() }
 RunLoop.main.add(keepAlive, forMode: .common)
 print("Waiting for a tester. Connect its HID port to this Mac.")
 RunLoop.main.run(until: seconds.map { Date().addingTimeInterval($0) } ?? .distantFuture)
+let info = session.usbInfo
 usb.close()
 try? raw?.close()
+if let info { print("Model \(info.modelName ?? "\(info.model)"), firmware \(info.firmwareVersion)") }
 print("\(session.frameCount) reports, \(session.badChecksums) bad checksums, \(session.unknownCount) of other types")
 exit(session.samples.isEmpty ? 1 : 0)

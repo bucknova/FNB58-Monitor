@@ -21,7 +21,7 @@ This is an independent project, not affiliated with or endorsed by FNIRSI.
 - **FNB-C2:** connect its port marked **HID** to your Mac with a USB data cable. It has no Bluetooth.
 - **FNB58:** turn on Bluetooth on the tester, or connect its PC port by USB.
 
-Over USB the app reads 100 measurements a second. Totals and peaks use all of them, while charts and CSV files get 10 averaged rows a second. USB carries measurements only, so stored groups, detected protocols, tester restarts, and the command console need an FNB58 over Bluetooth. The app only sends the commands that start the stream and keep it going.
+Over USB the app reads up to 100 measurements a second. Totals and peaks use all of them, while charts and CSV files get about 10 averaged rows a second. USB carries measurements only, so stored groups, detected protocols, tester restarts, and the command console need an FNB58 over Bluetooth. The app only sends the commands that start the stream and keep it going.
 
 To read a tester without opening the app, run `swift run fnblisten`. Add `--raw file.txt` to save the raw reports.
 
@@ -78,9 +78,9 @@ Tested on one FNB58 with firmware v1.15, on macOS 27.
 | Fast-charge trigger and release | Commands documented, available only through the console, untested |
 | Clearing a stored group | Command documented, available only through the console, untested |
 | Tester settings and other toolbox tools | No known remote command |
-| USB connection, FNB-C2 and FNB58 | Checked against the published format, not yet tested on hardware |
+| USB connection, FNB-C2 and FNB58 | Live data read from an FNB-C2 (firmware v0.67), readings under load not yet compared. FNB58 over USB not tested |
 
-Other FNIRSI models aren't supported. Over Bluetooth the app only connects to devices named `FNB58`. Over USB both supported models report the same name and IDs, so the app can't tell them apart.
+Other FNIRSI models aren't supported. Over Bluetooth the app only connects to devices named `FNB58`. Over USB both supported models report the same name and IDs, so the app identifies them from the data they send.
 
 ## Known issues
 

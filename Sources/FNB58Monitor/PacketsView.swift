@@ -14,7 +14,11 @@ struct PacketsView: View {
     private func decoded(_ frame: Frame?, _ source: Source) -> String {
         guard let frame else { return Fmt.dash }
         if source == .usb {
-            guard case let .measurements(readings) = USBProtocol.decode(frame.raw), let r = readings.last else { return "Not recognised" }
+            let report = USBProtocol.decode(frame.raw)
+            if case let .info(i) = report {
+                return "\(i.modelName ?? "Model \(i.model)"), firmware v\(i.firmwareVersion)"
+            }
+            guard case let .measurements(readings) = report, let r = readings.last else { return "Not recognised" }
             return String(format: "%.5f V, %.5f A, D+ %.3f V, D− %.3f V, %.1f °C", r.volts, r.amps, r.dPlus, r.dMinus, r.celsius)
         }
         switch Packet.decode(frame) {
@@ -49,7 +53,7 @@ struct PacketsView: View {
     var body: some View {
         let _ = monitor.tick
         let s = monitor.session
-        let order = s.source == .usb ? [USBProtocol.measurementType] : Self.order
+        let order = s.source == .usb ? [USBProtocol.measurementType, USBProtocol.infoType] : Self.order
         let extra = s.typeStats.keys.filter { !order.contains($0) }.sorted()
         VStack(spacing: 14) {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 12) {
@@ -77,7 +81,7 @@ struct PacketsView: View {
                             GridRow {
                                 HStack(spacing: 6) {
                                     Text(String(format: "0x%02X", type)).font(.system(size: 13, design: .monospaced))
-                                    Text(s.source == .usb ? (type == USBProtocol.measurementType ? "Four readings" : "Unknown") : Self.names[type] ?? "Unknown")
+                                    Text(s.source == .usb ? (type == USBProtocol.measurementType ? "Four readings" : type == USBProtocol.infoType ? "Device info" : "Unknown") : Self.names[type] ?? "Unknown")
                                 }
                                 .fixedSize()
                                 Text(rate(stats, type: type, s.source)).monospacedDigit().fixedSize()

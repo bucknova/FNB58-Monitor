@@ -17,11 +17,12 @@ struct DeviceView: View {
                 Card(padding: 14) {
                     VStack(alignment: .leading, spacing: 0) {
                         Text("Your tester").fontWeight(.semibold).padding(.bottom, 6)
-                        InfoRow(label: "Model", value: monitor.isUSB ? "FNB-C2 or FNB58" : Fmt.dash, divider: false)
+                        InfoRow(label: "Model", value: s.usbInfo?.modelName ?? (monitor.isUSB ? "FNB-C2 or FNB58" : Fmt.dash), divider: false)
+                        InfoRow(label: "Firmware", value: s.usbInfo.map { "v\($0.firmwareVersion)" } ?? Fmt.dash)
                         InfoRow(label: "USB name", value: monitor.connectedUSB?.product ?? Fmt.dash)
                         InfoRow(label: "USB serial number", value: monitor.connectedUSB?.serial ?? Fmt.dash, mono: true)
                         InfoRow(label: "USB release", value: monitor.connectedUSB?.release.map { String(format: "%04X", $0) } ?? Fmt.dash, mono: true)
-                        Text("Both models identify themselves the same way over USB.")
+                        Text("The FNB-C2 uses the FNB58's USB name.")
                             .font(.system(size: 13)).foregroundStyle(P.ink3).padding(.top, 6)
                     }
                 }

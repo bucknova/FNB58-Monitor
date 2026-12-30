@@ -234,6 +234,13 @@ usbSession.linkLost()
 expect(usbSession.volts == nil && usbSession.badChecksums == 1, "usb link lost: live values cleared")
 usbSession.feedUSB(steady, at: 600)
 expect(usbSession.energyWh - usbBefore < 0.002, "usb link lost: gap adds no energy")
+// Real FNB-C2 over USB with nothing connected, serial replaced.
+let c2 = Session()
+c2.begin(.usb)
+for n in try load("\(dir)/capture-c2-usb-idle.txt") { c2.feedUSB(n.bytes, at: n.t) }
+expect(c2.frameCount == 100 && c2.badChecksums == 0 && c2.unknownCount == 0, "c2: all 100 reports decode")
+expect(c2.usbInfo?.modelName == "FNB-C2" && c2.usbInfo?.firmwareVersion == "0.67", "c2: model and firmware")
+expect(near(c2.volts ?? 0, 0.21, 0.01) && near(c2.celsius ?? 0, 33, 0.5) && near(c2.dPlus ?? 0, 1.4, 0.01), "c2: idle readings")
 // Bunched delivery must not change totals.
 let jitter = Session()
 jitter.begin(.usb)
