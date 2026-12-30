@@ -78,7 +78,7 @@ Tested on one FNB58 with firmware v1.15, on macOS 27.
 | Fast-charge trigger and release | Commands documented, available only through the console, untested |
 | Clearing a stored group | Command documented, available only through the console, untested |
 | Tester settings and other toolbox tools | No known remote command |
-| USB connection, FNB-C2 and FNB58 | Live data read from an FNB-C2 (firmware v0.67), readings under load not yet compared. FNB58 over USB not tested |
+| USB connection, FNB-C2 and FNB58 | Live data read from an FNB-C2 (firmware v0.67), and close to the tester's own screen while charging at 9 V, 2 A. FNB58 over USB not tested |
 
 Other FNIRSI models aren't supported. Over Bluetooth the app only connects to devices named `FNB58`. Over USB both supported models report the same name and IDs, so the app identifies them from the data they send.
 
