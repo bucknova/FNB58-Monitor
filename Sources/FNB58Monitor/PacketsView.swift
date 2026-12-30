@@ -11,8 +11,12 @@ struct PacketsView: View {
     ]
     private static let order: [UInt8] = [0x07, 0x06, 0x04, 0x05, 0x08, 0x03, 0x09, 0x0A]
 
-    private func decoded(_ frame: Frame?) -> String {
+    private func decoded(_ frame: Frame?, _ source: Source) -> String {
         guard let frame else { return Fmt.dash }
+        if source == .usb {
+            guard case let .measurements(readings) = USBProtocol.decode(frame.raw), let r = readings.last else { return "Not recognised" }
+            return String(format: "%.5f V, %.5f A, D+ %.3f V, D− %.3f V, %.1f °C", r.volts, r.amps, r.dPlus, r.dMinus, r.celsius)
+        }
         switch Packet.decode(frame) {
         case let .basic(v, a): return String(format: "%.3f V, %.3f A", v, a)
         case let .dataLines(p, n, first, second):
@@ -35,9 +39,9 @@ struct PacketsView: View {
         }
     }
 
-    private func rate(_ stats: TypeStats?, type: UInt8) -> String {
+    private func rate(_ stats: TypeStats?, type: UInt8, _ source: Source) -> String {
         guard let stats else { return Fmt.dash }
-        if [0x01, 0x02, 0x09, 0x0A].contains(type) { return "On request" }
+        if source == .bluetooth, [0x01, 0x02, 0x09, 0x0A].contains(type) { return "On request" }
         guard let r = stats.rate, r >= 0.05 else { return "At connection" }
         return String(format: "%.1f per second", r)
     }
@@ -45,7 +49,8 @@ struct PacketsView: View {
     var body: some View {
         let _ = monitor.tick
         let s = monitor.session
-        let extra = s.typeStats.keys.filter { !Self.order.contains($0) }.sorted()
+        let order = s.source == .usb ? [USBProtocol.measurementType] : Self.order
+        let extra = s.typeStats.keys.filter { !order.contains($0) }.sorted()
         VStack(spacing: 14) {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 12) {
                 SmallTile(title: "Frames received", value: s.frameCount.formatted())
@@ -66,17 +71,17 @@ struct PacketsView: View {
                                 Text($0).font(.system(size: 13)).foregroundStyle(P.ink3)
                             }
                         }
-                        ForEach(Self.order + extra, id: \.self) { type in
+                        ForEach(order + extra, id: \.self) { type in
                             let stats = s.typeStats[type]
                             Divider().overlay(P.line)
                             GridRow {
                                 HStack(spacing: 6) {
                                     Text(String(format: "0x%02X", type)).font(.system(size: 13, design: .monospaced))
-                                    Text(Self.names[type] ?? "Unknown")
+                                    Text(s.source == .usb ? (type == USBProtocol.measurementType ? "Four readings" : "Unknown") : Self.names[type] ?? "Unknown")
                                 }
                                 .fixedSize()
-                                Text(rate(stats, type: type)).monospacedDigit().fixedSize()
-                                Text(decoded(stats?.lastFrame)).monospacedDigit().textSelection(.enabled)
+                                Text(rate(stats, type: type, s.source)).monospacedDigit().fixedSize()
+                                Text(decoded(stats?.lastFrame, s.source)).monospacedDigit().textSelection(.enabled)
                                 Text(stats.map { Hex.string($0.lastRaw) } ?? Fmt.dash)
                                     .font(.system(size: 12, design: .monospaced))
                                     .foregroundStyle(P.ink2)

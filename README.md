@@ -1,6 +1,6 @@
 # FNB58 Monitor
 
-A native macOS app for the FNIRSI FNB58 USB tester, which has no official Mac software. It connects over Bluetooth LE and needs no drivers or pairing.
+A native macOS app for the FNIRSI FNB58 and FNB-C2 USB testers. It connects over USB, or over Bluetooth LE for the FNB58, and needs no drivers or pairing.
 
 This is an independent project, not affiliated with or endorsed by FNIRSI.
 
@@ -15,6 +15,15 @@ This is an independent project, not affiliated with or endorsed by FNIRSI.
 - **Packet inspector:** the latest decoded and raw frame of each type, with checksum counts
 - **Command console:** send a raw command, with the length and checksum added for you
 - **Appearance:** Auto, Light, and Dark, with a floating Liquid Glass sidebar on macOS 26 and later
+
+## Connecting
+
+- **FNB-C2:** connect its port marked **HID** to your Mac with a USB data cable. It has no Bluetooth.
+- **FNB58:** turn on Bluetooth on the tester, or connect its PC port by USB.
+
+Over USB the app reads 100 measurements a second. Totals and peaks use all of them, while charts and CSV files get 10 averaged rows a second. USB carries measurements only, so stored groups, detected protocols, tester restarts, and the command console need an FNB58 over Bluetooth. The app only sends the commands that start the stream and keep it going.
+
+To read a tester without opening the app, run `swift run fnblisten`. Add `--raw file.txt` to save the raw reports.
 
 ## Download
 
@@ -69,9 +78,9 @@ Tested on one FNB58 with firmware v1.15, on macOS 27.
 | Fast-charge trigger and release | Commands documented, available only through the console, untested |
 | Clearing a stored group | Command documented, available only through the console, untested |
 | Tester settings and other toolbox tools | No known remote command |
-| USB connection | Planned |
+| USB connection, FNB-C2 and FNB58 | Checked against the published format, not yet tested on hardware |
 
-Other FNIRSI models aren't supported. The app only connects to devices named `FNB58`.
+Other FNIRSI models aren't supported. Over Bluetooth the app only connects to devices named `FNB58`. Over USB both supported models report the same name and IDs, so the app can't tell them apart.
 
 ## Known issues
 
@@ -107,6 +116,7 @@ The notes come from captured traffic and from studying FNIRSI's legacy Android B
 
 These projects helped with early protocol research. No code was copied from them.
 
+- [fnirsi-usb-tool](https://github.com/deadbeefcafe/fnirsi-usb-tool), for the USB format and its FNB-C2 support
 - [OpenFNB58](https://github.com/yeckel/OpenFNB58)
 - [FNB58_mqtt_forwarder](https://github.com/zhiyb/FNB58_mqtt_forwarder)
 - [fnirsi-usb-power-data-logger](https://github.com/baryluk/fnirsi-usb-power-data-logger)

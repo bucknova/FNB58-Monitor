@@ -65,6 +65,9 @@ public struct Range1: Sendable {
     }
 }
 
+/// Which link the readings come from. The two carry different packets.
+public enum Source: Sendable { case bluetooth, usb }
+
 /// Everything known about the current measurement session. All access is on the main thread.
 public final class Session {
     public static let maxSamples = 432_000 // 12 hours at 10 per second
@@ -127,15 +130,21 @@ public final class Session {
     private var settledVolts: Double?
     private var candidateVolts = 0.0
     private var candidateCount = 0
-    private var lastSample: Sample?
+    private var lastPower: (t: TimeInterval, watts: Double, amps: Double)?
     private var firstVoltageAt: TimeInterval?
+    public private(set) var source = Source.bluetooth
+    private var usbBadChecksums = 0
+    private var lastReportAt: TimeInterval?
+    private var pending: [USBProtocol.Reading] = []
+    /// USB readings arrive 100 times a second and are averaged in tens for charts and recordings.
+    private static let usbReadingsPerSample = 10
 
     /// Called for each 10-per-second sample, e.g. to write it to a recording.
     public var onSample: ((Sample) -> Void)?
 
     public init() {}
 
-    public var badChecksums: Int { priorBad + parser.checksumFailures }
+    public var badChecksums: Int { priorBad + usbBadChecksums + parser.checksumFailures }
     public var skippedBytes: Int { priorSkipped + parser.skippedBytes }
 
     /// What the tester added this session, across every group selected along the way.
@@ -156,11 +165,76 @@ public final class Session {
         }
     }
 
+    /// Call when a link comes up. Details only the previous link provided no longer apply.
+    public func begin(_ newSource: Source) {
+        guard newSource != source else { return }
+        source = newSource
+        info = nil; group = nil
+        groups = [:]; groupBases = [:]; groupList = [:]
+        typeStats = [:]; seenMarkers = []
+        lastAcknowledgement = nil
+    }
+
+    /// Takes one 64-byte USB report, carrying four readings.
+    public func feedUSB(_ bytes: [UInt8], at t: TimeInterval) {
+        let report = USBProtocol.decode(bytes)
+        if report == .malformed {
+            priorSkipped += bytes.count
+            return
+        }
+        if report == .badChecksum {
+            usbBadChecksums += 1
+            return
+        }
+        note(Frame(type: bytes[1], payload: Array(bytes[2..<(bytes.count - 1)]), raw: bytes), at: t)
+        guard case let .measurements(readings) = report else {
+            unknownCount += 1
+            return
+        }
+        // Spread the readings over the time since the last report, so totals follow real time even
+        // if reports bunch up. After a gap, assume the nominal 10 ms spacing.
+        let step: TimeInterval
+        if let last = lastReportAt, t > last, t - last <= 1 {
+            step = (t - last) / Double(readings.count)
+        } else {
+            step = 0.01
+        }
+        lastReportAt = t
+        for (i, r) in readings.enumerated() {
+            addReading(r, at: t - step * Double(readings.count - 1 - i))
+        }
+    }
+
+    private func addReading(_ r: USBProtocol.Reading, at t: TimeInterval) {
+        let watts = r.volts * r.amps
+        // Totals and peaks use every reading, so averaging hides nothing from them.
+        accumulate(watts: watts, amps: r.amps, at: t)
+        Self.widen(&voltRange, r.volts)
+        Self.widen(&ampRange, r.amps)
+        Self.widen(&wattRange, watts)
+        pending.append(r)
+        guard pending.count >= Self.usbReadingsPerSample else { return }
+        func mean(_ get: (USBProtocol.Reading) -> Double) -> Double {
+            pending.reduce(0) { $0 + get($1) } / Double(pending.count)
+        }
+        let v = mean(\.volts), a = mean(\.amps)
+        volts = v; amps = a
+        preciseVolts = v; preciseAmps = a
+        preciseWatts = mean { $0.volts * $0.amps }
+        dPlus = mean(\.dPlus); dMinus = mean(\.dMinus)
+        celsius = mean(\.celsius)
+        hasStatus = true
+        ohms = a >= 0.001 ? v / a : nil
+        pending.removeAll(keepingCapacity: true)
+        noteVoltage(v, amps: a, at: t)
+        store(Sample(t: t, volts: v, amps: a, dPlus: dPlus ?? 0, dMinus: dMinus ?? 0, celsius: celsius ?? 0))
+    }
+
     public func noteOutgoing(_ bytes: [UInt8], at t: TimeInterval) {
         appendLog(LogEntry(t: t, outgoing: true, bytes: bytes))
     }
 
-    private func ingest(_ frame: Frame, at t: TimeInterval) {
+    private func note(_ frame: Frame, at t: TimeInterval) {
         frameCount += 1
         appendLog(LogEntry(t: t, outgoing: false, bytes: frame.raw))
         var stats = typeStats[frame.type] ?? TypeStats(firstT: t)
@@ -169,7 +243,10 @@ public final class Session {
         stats.lastRaw = frame.raw
         stats.lastFrame = frame
         typeStats[frame.type] = stats
+    }
 
+    private func ingest(_ frame: Frame, at t: TimeInterval) {
+        note(frame, at: t)
         switch Packet.decode(frame) {
         case let .info(value):
             if let old = info, old.bootCount != value.bootCount {
@@ -250,7 +327,15 @@ public final class Session {
         firstVoltageAt = firstSeen
         if dPlus == nil || dMinus == nil || celsius == nil, t - firstSeen < 2 { return }
         let sample = Sample(t: t, volts: v, amps: a, dPlus: dPlus ?? 0, dMinus: dMinus ?? 0, celsius: celsius ?? 0)
-        if let last = lastSample {
+        accumulate(watts: sample.watts, amps: a, at: t)
+        Self.widen(&voltRange, v)
+        Self.widen(&ampRange, a)
+        Self.widen(&wattRange, sample.watts)
+        store(sample)
+    }
+
+    private func accumulate(watts: Double, amps: Double, at t: TimeInterval) {
+        if let last = lastPower {
             // A gap means the link dropped. Don't count what wasn't measured.
             let dt = t - last.t
             if dt > 0, dt <= 1 {
@@ -259,12 +344,12 @@ public final class Session {
                 activeSeconds += dt
             }
         }
-        lastSample = sample
+        lastPower = (t, watts, amps)
+    }
+
+    private func store(_ sample: Sample) {
         samples.append(sample)
         if samples.count > Self.maxSamples { samples.removeFirst(Self.maxSamples / 10) }
-        Self.widen(&voltRange, v)
-        Self.widen(&ampRange, a)
-        Self.widen(&wattRange, sample.watts)
         onSample?(sample)
     }
 
@@ -280,6 +365,7 @@ public final class Session {
     /// The link went away: live values stop being true. History and totals stay.
     public func linkLost() {
         priorBad = badChecksums
+        usbBadChecksums = 0
         priorSkipped = skippedBytes
         parser = FrameParser()
         volts = nil; amps = nil
@@ -288,7 +374,9 @@ public final class Session {
         celsius = nil; ohms = nil; hasStatus = false
         marker = nil
         triggerStatus = nil
-        lastSample = nil
+        lastPower = nil
+        lastReportAt = nil
+        pending.removeAll()
         firstVoltageAt = nil
         settledVolts = nil
         candidateCount = 0
@@ -302,7 +390,8 @@ public final class Session {
         events.removeAll()
         steps.removeAll()
         restarts.removeAll()
-        lastSample = nil
+        lastPower = nil
+        pending.removeAll()
         groupBases = groups
     }
 

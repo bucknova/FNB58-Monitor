@@ -21,7 +21,7 @@ struct LiveView: View {
                 SmallTile(title: "Session energy", value: Fmt.num(s.energyWh, 3, "Wh"))
                 SmallTile(title: "Session charge", value: Fmt.num(s.chargeAh * 1000, 1, "mAh"))
             }
-            Card(padding: 12) {
+            if s.source == .bluetooth { Card(padding: 12) {
                 HStack(spacing: 24) {
                     HStack(spacing: 8) {
                         Text("Detected").foregroundStyle(P.ink3)
@@ -34,7 +34,7 @@ struct LiveView: View {
                     Spacer()
                 }
             }
-            .accessibilityElement(children: .combine)
+            .accessibilityElement(children: .combine) }
             HistoryCard()
         }
     }

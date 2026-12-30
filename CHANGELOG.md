@@ -6,6 +6,8 @@ Notable changes to FNB58 Monitor. Add new changes under **Unreleased**. To relea
 
 ### Added
 
+- USB connection for the FNB-C2 and FNB58. Not yet tested on hardware.
+- `fnblisten`, a command-line reader that can save raw USB reports.
 - Known issues section and this changelog in the project documentation.
 
 ### Changed

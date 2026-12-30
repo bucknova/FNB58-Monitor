@@ -62,3 +62,21 @@ Trigger status for 0x09: 0 None, 1 QC2, 2 QC3, 3 FCP, 4 SCP, 5 AFC, 6 PD, 7 PD1,
 ## Not found
 
 The app has no command for changing tester settings, starting a PD trigger, or running other toolbox tools. Its alarm limits run on the phone, not the tester.
+
+## USB
+
+The FNB-C2 has no Bluetooth and connects through its HID port. These details come from [fnirsi-usb-tool](https://github.com/deadbeefcafe/fnirsi-usb-tool), whose author reports testing both models. They haven't been checked on hardware here.
+
+- Both models use vendor `2E3C`, product `5558`, and the product name `FNB-58`.
+- Reports are 64 bytes each way: `AA <type> <61 bytes> <check>`. `check` is a CRC-8 with polynomial 0x39 and initial value 0x42, over bytes 1 to 62.
+- To start, send `81`, then `82` twice, 50 ms apart. Send `83` about once a second to keep data coming. Unused bytes are zero.
+- Type `04` holds four readings of 15 bytes, starting at byte 2. Readings arrive 100 times a second.
+
+| Offset | Field |
+|---|---|
+| 0 | volts u32 /100000 |
+| 4 | amps u32 /100000 |
+| 8 | D+ u16 /1000 |
+| 10 | D- u16 /1000 |
+| 12 | Unknown. May be the temperature's sign, as in Bluetooth packet 0x05 |
+| 13 | °C u16 /10 |

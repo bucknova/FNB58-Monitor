@@ -7,6 +7,7 @@ let package = Package(
     targets: [
         .target(name: "FNBCore"),
         .executableTarget(name: "FNB58Monitor", dependencies: ["FNBCore"]),
+        .executableTarget(name: "fnblisten", dependencies: ["FNBCore"]),
         .executableTarget(name: "fnbcheck", dependencies: ["FNBCore"]),
     ]
 )
